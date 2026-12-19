@@ -1,0 +1,55 @@
+# Glioblastoma stem-cell lines (HGCC) cultured at 20%, 1% and 0.2% O2; whole-cell lysates,
+# TMT-labelled in plexes with one pooled reference channel each (pool_1 ... pool_n).
+# The raw data are not part of this repository: place the Perseus export at the path
+# below or pass it with `--input`.
+project: hypoxia-gsc-lysate
+output_dir: ../results/hypoxia_gsc_lysate
+
+input:
+  matrix: ../data/raw/all_lystot70.txt
+  id_column: Gene names
+  drop_columns_containing: [":"]       # Perseus annotation columns ("T: ...", "N: ...")
+  log2_transformed: true
+  # u3013_PN_F_hyp1 -> cell line, Verhaak subtype, sex, oxygen condition
+  sample_regex: '^(?P<cell_line>u\d+)_(?P<subtype>[A-Z]{2})_(?P<sex>[MF])_(?P<oxygen>norm|hyp1|hyp02)$'
+  pool_pattern: pool                   # plexes inferred from column order (pool ends a plex)
+
+design:
+  subject: cell_line
+  condition: oxygen
+  reference: norm
+  condition_order: [norm, hyp1, hyp02]
+  condition_labels: {norm: "Normoxia (20% O2)", hyp1: "Hypoxia (1% O2)", hyp02: "Hypoxia (0.2% O2)"}
+  covariates: [subtype, sex]
+
+normalization:
+  min_valid_fraction_per_plex: 0.6
+  method: tic
+  pool_correction: true
+  imputation: {method: knn, k: 5}
+  batch_correction: {method: limma}
+
+clustering:
+  color_by: [oxygen, cell_line, subtype, sex, plex]
+  umap: {enabled: true, n_neighbors: 15, min_dist: 0.1, random_state: 60}
+  hierarchical: {top_n_variable: 1000}
+  consensus_nmf:
+    target: hyp02
+    k_range: [2, 7]
+    n_runs: 100
+    top_n_features: 500
+    feature_selection: mad
+
+pathways:
+  # Enrichr library names are downloaded through gseapy; local .gmt paths also work,
+  # e.g. MSigDB c2.cp.v2023.2.Hs.symbols.gmt.
+  gene_sets: [MSigDB_Hallmark_2020, Reactome_2022]
+  paired: true
+  fdr: 0.05
+  ssgsea: {min_size: 10, max_size: 500}
+  prerank: {enabled: true, permutations: 1000}
+
+palettes:
+  oxygen: {norm: "#ff0000", hyp1: "#1e90ff", hyp02: "#00008b"}
+  subtype: {MS: "#ff9966", PN: "#66cc99", NL: "#9999cc", CL: "#e5c494"}
+  sex: {M: "#85b000", F: "#7100a5"}
